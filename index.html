@@ -643,8 +643,8 @@
   </div>
 </main>
 
-<!-- Nhạc MP3 đi kèm trang, phát sau lần chạm đầu tiên. -->
-<audio id="bgAudio" src="./assets/audio/em-khong-duoc-phep-buon-rau.mp3" preload="metadata" loop playsinline></audio>
+<!-- Thử tự phát; nếu trình duyệt chặn thì phát ở lần chạm đầu tiên. -->
+<audio id="bgAudio" src="./assets/audio/em-khong-duoc-phep-buon-rau.mp3" preload="auto" autoplay loop playsinline></audio>
 <div class="music-pill">
   <button class="music-btn" id="musicBtn" type="button" aria-pressed="false" aria-label="Bật nhạc nền: em không được phép buồn rầu của kis">
     <svg class="music-disc" viewBox="0 0 64 64" aria-hidden="true">
@@ -875,9 +875,10 @@
     if (request){
       request.catch(function(error){
         if (error.name === 'AbortError') return;
+        musicStarted = false;
         musicPlaying = false;
         musicLoading = false;
-        syncMusicUI(error.name === 'NotAllowedError' ? 'chạm vào đây để bật nhạc' : 'Không tải được nhạc — chạm để thử lại');
+        syncMusicUI(error.name === 'NotAllowedError' ? 'chạm vào trang để bật nhạc' : 'Không tải được nhạc — chạm để thử lại');
       });
     }
   }
@@ -917,7 +918,16 @@
   musicStatus.setAttribute('aria-live', 'polite');
   syncMusicUI();
 
+  function retryMusicOnInteraction(event){
+    if (event.type === 'keydown' && !['Enter', ' '].includes(event.key)) return;
+    if (event.target.closest && event.target.closest('#musicBtn')) return;
+    if (!musicStarted && audio.paused) startMusic();
+  }
+  document.addEventListener('click', retryMusicOnInteraction);
+  document.addEventListener('keydown', retryMusicOnInteraction);
+
   show(0, false);
+  startMusic();
 })();
 </script>
 </body>
