@@ -291,10 +291,6 @@
   #noBtn.dodging{position:absolute}
 
   /* ---------- nhạc nền ---------- */
-  .bg-player{position:fixed;right:max(14px,env(safe-area-inset-right));bottom:calc(88px + env(safe-area-inset-bottom));width:min(360px,calc(100vw - 28px));z-index:21;background:var(--paper);padding:8px;border:1px solid var(--paper-edge);border-radius:16px;box-shadow:var(--shadow)}
-  .bg-player[hidden]{display:none}
-  .bg-player iframe{display:block;width:100%;height:220px;border:0;border-radius:10px}
-  .player-close{display:block;margin-left:auto;padding:6px 10px;border:0;background:transparent;color:var(--ink);font-size:14px}
   .music-pill{
     position:fixed;right:14px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:20;
     display:flex;align-items:center;gap:2px;
@@ -319,12 +315,6 @@
   .music-btn.playing .music-bars i:nth-child(2){animation-delay:-.3s}
   .music-btn.playing .music-bars i:nth-child(3){animation-delay:-.6s}
   @keyframes eq{from{height:4px}to{height:16px}}
-  .music-link{
-    flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;
-    width:36px;height:36px;border-radius:50%;color:var(--melon-deep);
-    font-weight:800;text-decoration:none;font-size:15px;
-  }
-  .music-link:active{background:var(--melon-soft)}
   @media (prefers-reduced-motion: reduce){
     .music-btn.playing .music-disc,.music-btn.playing .music-bars i{animation:none}
   }
@@ -343,7 +333,6 @@
   .screen,.p-text,.ticket dd{min-width:0;overflow-wrap:anywhere}
   .btn{max-width:100%;white-space:normal;line-height:1.35}
   .music-bars{flex-shrink:0}
-  .music-link{width:44px;height:44px}
   .music-pill{right:max(14px, env(safe-area-inset-right));left:max(14px, env(safe-area-inset-left));width:max-content;margin-left:auto;max-width:none}
   @media (max-width:600px){
     .music-pill{width:auto}
@@ -654,11 +643,8 @@
   </div>
 </main>
 
-<!-- Nhạc nền: phát xuyên suốt các màn, bắt đầu khi em chạm nút đầu tiên -->
-<div class="bg-player" id="musicPanel" hidden>
-  <button class="player-close" id="closeMusic" type="button" aria-label="Dừng nhạc và đóng trình phát">Đóng nhạc ×</button>
-  <iframe id="bgFrame" title="kis - em không được phép buồn rầu [official audio]" referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media"></iframe>
-</div>
+<!-- Nhạc MP3 đi kèm trang, phát sau lần chạm đầu tiên. -->
+<audio id="bgAudio" src="./assets/audio/em-khong-duoc-phep-buon-rau.mp3" preload="metadata" loop playsinline></audio>
 <div class="music-pill">
   <button class="music-btn" id="musicBtn" type="button" aria-pressed="false" aria-label="Bật nhạc nền: em không được phép buồn rầu của kis">
     <svg class="music-disc" viewBox="0 0 64 64" aria-hidden="true">
@@ -676,7 +662,6 @@
     </span>
     <span class="music-bars" aria-hidden="true"><i></i><i></i><i></i></span>
   </button>
-  <a class="music-link" href="https://www.youtube.com/watch?v=xWtxQ0x9T6U" target="_blank" rel="noopener" aria-label="Mở bài hát trên YouTube">↗</a>
 </div>
 
 <script>
@@ -712,8 +697,7 @@
   document.addEventListener('click', function(e){
     var go = e.target.closest('[data-go]');
     if (go && !go.disabled){
-      /* Trình duyệt chỉ cho phát nhạc có tiếng sau khi người dùng chạm vào trang,
-         nên nhạc nền bắt đầu ngay ở cú chạm chuyển màn đầu tiên rồi chạy xuyên suốt. */
+      /* Start audio during the user gesture, then keep it playing across screens. */
       if (!musicStarted) startMusic();
       var target = Number(go.dataset.go);
       if (target === 0) history = [];
@@ -867,92 +851,71 @@
     }
   }
 
-  /* YouTube needs an HTTP(S) referrer; local files use the watch-page link. */
+  /* Relative MP3 URL works both locally and under /iloveu/ on GitHub Pages. */
+  var audio = document.getElementById('bgAudio');
   var musicBtn = document.getElementById('musicBtn');
   var musicStatus = document.getElementById('musicStatus');
-  var musicPanel = document.getElementById('musicPanel');
   var musicStarted = false;
   var musicPlaying = false;
   var musicLoading = false;
-  var player = null;
-  var loadTimer;
-  var localFile = !/^https?:$/.test(location.protocol);
-  var watchUrl = 'https://www.youtube.com/watch?v=xWtxQ0x9T6U';
+  audio.volume = 0.55;
 
   function syncMusicUI(status){
     musicBtn.classList.toggle('playing', musicPlaying);
     musicBtn.setAttribute('aria-pressed', musicPlaying ? 'true' : 'false');
-    musicBtn.setAttribute('aria-label', localFile ? 'Mở bài hát trên YouTube' : (musicPlaying ? 'Tạm dừng nhạc' : 'Phát nhạc'));
     musicBtn.setAttribute('aria-busy', musicLoading ? 'true' : 'false');
-    musicStatus.textContent = status || (musicPlaying ? 'đang phát — chạm để dừng' : 'chạm để phát nhạc');
-  }
-  function musicError(message){
-    clearTimeout(loadTimer);
-    musicLoading = false;
-    musicPlaying = false;
-    syncMusicUI(message || 'Không phát được — mở YouTube bằng nút ↗');
-  }
-  function createPlayer(){
-    if (player || !musicStarted) return;
-    var frame = document.getElementById('bgFrame');
-    frame.src = 'https://www.youtube.com/embed/xWtxQ0x9T6U?enablejsapi=1&playsinline=1&controls=1&loop=1&playlist=xWtxQ0x9T6U&origin=' + encodeURIComponent(location.origin);
-    player = new YT.Player('bgFrame', {
-      events:{
-        onReady:function(event){
-          clearTimeout(loadTimer);
-          musicLoading = false;
-          if (musicPanel.hidden) return;
-          syncMusicUI('Bấm ▶ trong trình phát nếu nhạc chưa chạy');
-          event.target.playVideo();
-        },
-        onStateChange:function(event){
-          musicPlaying = event.data === YT.PlayerState.PLAYING;
-          musicLoading = event.data === YT.PlayerState.BUFFERING;
-          syncMusicUI(musicLoading ? 'đang tải nhạc…' : null);
-        },
-        onError:function(event){musicError('YouTube báo lỗi ' + event.data + ' — mở bằng nút ↗');},
-        onAutoplayBlocked:function(){
-          musicLoading = false;
-          syncMusicUI('Bấm ▶ trong trình phát để bật nhạc');
-        }
-      }
-    });
+    musicBtn.setAttribute('aria-label', (musicPlaying ? 'Tạm dừng' : 'Bật') + ' nhạc nền: em không được phép buồn rầu của kis');
+    musicStatus.textContent = status || (musicPlaying ? 'đang phát — chạm để tắt' : 'chạm để phát nhạc');
   }
   function startMusic(){
     musicStarted = true;
-    if (localFile){
-      syncMusicUI('Bản mở từ file: nghe bằng nút ↗');
-      return;
-    }
-    musicPanel.hidden = false;
-    if (player){player.playVideo();return;}
-    if (musicLoading) return;
     musicLoading = true;
-    syncMusicUI('đang tải trình phát…');
-    loadTimer = setTimeout(function(){musicError('Chưa tải được nhạc — thử nút ↗');}, 15000);
-    if (window.YT && YT.Player){createPlayer();return;}
-    window.onYouTubeIframeAPIReady = createPlayer;
-    var api = document.getElementById('youtubeAPI');
-    if (api) api.remove();
-    api = document.createElement('script');
-    api.id = 'youtubeAPI';
-    api.src = 'https://www.youtube.com/iframe_api';
-    api.onerror = function(){musicError();};
-    document.head.appendChild(api);
+    syncMusicUI('đang tải nhạc…');
+    var request = audio.play();
+    if (request){
+      request.catch(function(error){
+        if (error.name === 'AbortError') return;
+        musicPlaying = false;
+        musicLoading = false;
+        syncMusicUI(error.name === 'NotAllowedError' ? 'chạm vào đây để bật nhạc' : 'Không tải được nhạc — chạm để thử lại');
+      });
+    }
   }
   function pauseMusic(){
-    if (player && player.pauseVideo) player.pauseVideo();
+    audio.pause();
+    musicPlaying = false;
+    musicLoading = false;
+    syncMusicUI();
   }
-  musicBtn.addEventListener('click', function(){
-    if (localFile){window.open(watchUrl, '_blank', 'noopener');return;}
-    if (musicPlaying) pauseMusic(); else startMusic();
+  audio.addEventListener('playing', function(){
+    musicPlaying = true;
+    musicLoading = false;
+    syncMusicUI();
   });
-  document.getElementById('closeMusic').addEventListener('click', function(){
-    pauseMusic();
-    musicPanel.hidden = true;
+  audio.addEventListener('pause', function(){
+    musicPlaying = false;
+    musicLoading = false;
+    syncMusicUI();
+  });
+  audio.addEventListener('waiting', function(){
+    musicPlaying = false;
+    musicLoading = true;
+    syncMusicUI('đang tải nhạc…');
+  });
+  audio.addEventListener('error', function(){
+    musicPlaying = false;
+    musicLoading = false;
+    syncMusicUI('Không tải được nhạc — chạm để thử lại');
+  });
+  musicBtn.addEventListener('click', function(){
+    if (!audio.paused || musicLoading) pauseMusic();
+    else {
+      if (audio.error) audio.load();
+      startMusic();
+    }
   });
   musicStatus.setAttribute('aria-live', 'polite');
-  syncMusicUI(localFile ? 'chạm để nghe trên YouTube ↗' : null);
+  syncMusicUI();
 
   show(0, false);
 })();
